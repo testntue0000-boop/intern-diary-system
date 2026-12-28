@@ -22,6 +22,7 @@ export const WEEKDAY_CHINESE: Record<number, string> = {
 };
 
 export const FULL_DAY_DESCRIPTION = "協助計畫事項（12:00 - 13:00 用餐）";
+export const AFTERNOON_5H_DESCRIPTION = "協助計畫事項（17:00 - 18:00 用餐）";
 export const PARTIAL_DAY_DESCRIPTION = "協助計畫事項";
 
 export function createEmptyTimetable(): WeeklyTimetable {
@@ -140,9 +141,9 @@ export function evaluateShift(availability: DayAvailability): {
   }
   if (morningBusy && !afternoonBusy) {
     return {
-      timeRange: "13:00 - 18:00",
+      timeRange: "13:00 - 19:00",
       hours: 5,
-      description: PARTIAL_DAY_DESCRIPTION,
+      description: AFTERNOON_5H_DESCRIPTION,
       shiftType: "afternoon-only",
     };
   }
@@ -160,8 +161,8 @@ export function evaluateShift(availability: DayAvailability): {
  *   - 5~7h: 9:00 起算加上 1 小時用餐（12:00 - 13:00），故結束時間為 (10 + h):00，並註明用餐
  *   - 4h: 13:00 - 17:00（避開午休、免註明用餐）
  *   - 1~3h: 9:00 - (9 + h):00（免註明用餐）
- * - afternoon-only (原 5h, 13:00 - 18:00):
- *   - 1~4h: 13:00 - (13 + h):00（免註明用餐）
+ * - afternoon-only (原 5h, 13:00 - 19:00, 含 17:00 - 18:00 用餐):
+ *   - 1~4h: 13:00 - (13 + h):00（4小時以內免註明用餐）
  * - morning-only (原 3h, 9:00 - 12:00):
  *   - 1~2h: 9:00 - (9 + h):00（免註明用餐）
  */

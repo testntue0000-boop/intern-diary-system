@@ -149,7 +149,7 @@ export function StepTimetable({
                   下午
                 </div>
                 <div className="text-[9px] sm:text-[10px] text-white/45 tabular-nums leading-tight">
-                  13-18
+                  13-19
                 </div>
               </td>
               {WEEKDAYS.map((wd) => {
@@ -232,7 +232,7 @@ export function StepTimetable({
         <p className="font-semibold text-white/90">自動填表規則：</p>
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] list-disc list-inside text-white/60">
           <li>整天未勾選：9:00 - 18:00（8h，含 12:00-13:00 用餐）</li>
-          <li>早上勾選：13:00 - 18:00（5h）</li>
+          <li>早上勾選：13:00 - 19:00（5h，含 17:00-18:00 用餐）</li>
           <li>下午勾選：9:00 - 12:00（3h）</li>
           <li>整天皆勾選：略過不填該日</li>
         </ul>

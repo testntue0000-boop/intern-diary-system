@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  AFTERNOON_5H_DESCRIPTION,
   buildExportFilename,
   buildPrintDocumentTitle,
   createEmptyTimetable,
@@ -41,10 +42,12 @@ describe("worklog-calculator", () => {
       shiftType: "full",
     });
 
+    expect(AFTERNOON_5H_DESCRIPTION).toBe("協助計畫事項（17:00 - 18:00 用餐）");
+
     expect(evaluateShift({ morningBusy: true, afternoonBusy: false })).toEqual({
-      timeRange: "13:00 - 18:00",
+      timeRange: "13:00 - 19:00",
       hours: 5,
-      description: PARTIAL_DAY_DESCRIPTION,
+      description: AFTERNOON_5H_DESCRIPTION,
       shiftType: "afternoon-only",
     });
 
