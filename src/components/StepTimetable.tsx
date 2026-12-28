@@ -149,7 +149,7 @@ export function StepTimetable({
                   下午
                 </div>
                 <div className="text-[9px] sm:text-[10px] text-white/45 tabular-nums leading-tight">
-                  13-19
+                  13:00起
                 </div>
               </td>
               {WEEKDAYS.map((wd) => {
