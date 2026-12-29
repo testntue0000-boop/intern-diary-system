@@ -17,6 +17,7 @@ import { WorklogPreview } from "@/components/WorklogPreview";
 import { downloadWorklogXlsx } from "@/lib/excel-exporter";
 import type {
   CalendarDayInfo,
+  TimetableSlotKey,
   WeekdayKey,
   WeeklyTimetable,
   WorklogConfig,
@@ -254,10 +255,7 @@ export default function HomePage() {
     setExportNotice(null);
   }
 
-  function handleToggleSlot(
-    day: WeekdayKey,
-    slot: "morningBusy" | "afternoonBusy"
-  ) {
+  function handleToggleSlot(day: WeekdayKey, slot: TimetableSlotKey) {
     setTimetable((prev) => ({
       ...prev,
       [day]: {
@@ -521,12 +519,19 @@ export default function HomePage() {
             {/* 即時統計摘要（Liquid Glass KPI Cards） */}
             <div className="no-print grid grid-cols-3 gap-2.5">
               <div className="liquid-glass-surface rounded-3xl px-4 py-3">
-                <div className="text-[11px] font-medium text-white/55">
-                  登記工作日
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-medium text-white/55">
+                    登記工作日
+                  </span>
+                  {result.entries.length > result.workdayCount && (
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-white/12 text-white/80 whitespace-nowrap tabular-nums">
+                      共 {result.entries.length} 筆
+                    </span>
+                  )}
                 </div>
                 <div className="mt-0.5 flex items-baseline gap-1">
                   <span className="font-serif-instrument text-3xl leading-none text-white tabular-nums">
-                    {result.entries.length}
+                    {result.workdayCount}
                   </span>
                   <span className="text-xs text-white/55">天</span>
                 </div>

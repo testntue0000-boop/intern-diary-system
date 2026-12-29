@@ -1,10 +1,14 @@
 export type WeekdayKey = 1 | 2 | 3 | 4 | 5;
 
+export type TimetableSlotKey = "morningBusy" | "afternoonBusy" | "eveningBusy";
+
 export interface DayAvailability {
-  /** true = 早上有課（不可排班） */
+  /** true = 早上有課（08:00 - 12:00 不可排班） */
   morningBusy: boolean;
-  /** true = 下午有課（不可排班） */
+  /** true = 下午有課（13:00 - 17:00 不可排班） */
   afternoonBusy: boolean;
+  /** true = 晚上有課（18:00 - 22:00 不可排班） */
+  eveningBusy: boolean;
 }
 
 export type WeeklyTimetable = Record<WeekdayKey, DayAvailability>;
@@ -30,9 +34,23 @@ export interface WorklogConfig {
   removedRedDays: string[];
 }
 
-export type ShiftType = "full" | "afternoon-only" | "morning-only";
+export type ShiftType =
+  | "morning-afternoon"
+  | "afternoon-evening"
+  | "morning-only"
+  | "afternoon-only"
+  | "evening-only";
+
+export interface ShiftSegment {
+  timeRange: string;
+  hours: 8 | 4;
+  description: string;
+  shiftType: ShiftType;
+}
 
 export interface WorklogEntry {
+  /** 唯一列 ID（同日拆成兩列時如 2026-12-01-0 與 2026-12-01-1） */
+  entryId: string;
   /** YYYY-MM-DD */
   dateKey: string;
   year: number;
@@ -44,7 +62,7 @@ export interface WorklogEntry {
   dateDisplay: string;
   /** B 欄顯示文字，如「(二)」 */
   weekdayDisplay: string;
-  /** C 欄起訖時間，如「9:00 - 17:30」 */
+  /** C 欄起訖時間，如「8:00 - 17:00」 */
   timeRange: string;
   /** D 欄工作時數（整數 1~8） */
   hours: number;
@@ -53,12 +71,14 @@ export interface WorklogEntry {
   /** G 欄工作事項 */
   description: string;
   shiftType: ShiftType;
-  /** 是否因湊滿目標時數而縮短該日工時 */
+  /** 是否因湊滿目標時數而縮短該段工時 */
   isTrimmed: boolean;
 }
 
 export interface WorklogResult {
   entries: WorklogEntry[];
+  /** 不重複的工作日天數（同日拆兩列仍計為 1 天） */
+  workdayCount: number;
   totalHours: number;
   targetHours: number | null;
   /** 若整月可排時數低於目標時數，記錄尚差幾小時 */

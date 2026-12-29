@@ -117,7 +117,7 @@ export function WorklogPreview({ config, result }: WorklogPreviewProps) {
           {rowIndices.map((idx) => {
             const entry = result.entries[idx];
             return (
-              <tr key={entry ? entry.dateKey : `empty-${idx}`}>
+              <tr key={entry ? entry.entryId : `empty-${idx}`}>
                 <td className="data-cell tabular-nums">
                   {entry ? entry.dateDisplay : ""}
                 </td>

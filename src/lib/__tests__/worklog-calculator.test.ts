@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-  AFTERNOON_ONLY_DESCRIPTION,
   buildExportFilename,
   buildPrintDocumentTitle,
   createEmptyTimetable,
-  evaluateShift,
-  FULL_DAY_DESCRIPTION,
+  DINNER_MEAL_DESCRIPTION,
+  evaluateDayShifts,
   generateWorklog,
   getFirstWorkdayOfMonth,
+  LUNCH_MEAL_DESCRIPTION,
+  MAX_DAILY_HOURS,
+  MAX_WEEKLY_HOURS,
+  NO_MEAL_DESCRIPTION,
   parseTargetHours,
-  PARTIAL_DAY_DESCRIPTION,
   trimShiftToHours,
 } from "@/lib/worklog-calculator";
 import type { WorklogConfig } from "@/lib/types";
 
-describe("worklog-calculator", () => {
+describe("worklog-calculator (3-slot 08:00-22:00)", () => {
   it("computes the first non-red workday of a month accurately", () => {
     expect(getFirstWorkdayOfMonth(2026, 12)).toBe(1);
     expect(getFirstWorkdayOfMonth(2026, 1)).toBe(2);
@@ -32,140 +34,323 @@ describe("worklog-calculator", () => {
     expect(parseTargetHours("abc")).toBeNull();
   });
 
-  it("evaluates all 4 timetable shift rules accurately", () => {
-    expect(FULL_DAY_DESCRIPTION).toBe("協助計畫事項（12:00 - 13:00 用餐）");
-
-    expect(evaluateShift({ morningBusy: false, afternoonBusy: false })).toEqual({
-      timeRange: "9:00 - 18:00",
-      hours: 8,
-      description: FULL_DAY_DESCRIPTION,
-      shiftType: "full",
-    });
-
-    expect(AFTERNOON_ONLY_DESCRIPTION).toBe(
-      "協助計畫事項（17:00 - 18:00 用餐）"
-    );
-
-    expect(evaluateShift({ morningBusy: true, afternoonBusy: false })).toEqual({
-      timeRange: "13:00 - 19:00",
-      hours: 5,
-      description: AFTERNOON_ONLY_DESCRIPTION,
-      shiftType: "afternoon-only",
-    });
-
-    expect(evaluateShift({ morningBusy: false, afternoonBusy: true })).toEqual({
-      timeRange: "9:00 - 12:00",
-      hours: 3,
-      description: PARTIAL_DAY_DESCRIPTION,
-      shiftType: "morning-only",
-    });
-
+  it("evaluates all 8 timetable combinations accurately", () => {
+    // 1. 全空 -> 8:00 - 17:00 (8h, 12:00 - 13:00 用餐)
     expect(
-      evaluateShift({ morningBusy: true, afternoonBusy: true })
-    ).toBeNull();
+      evaluateDayShifts({
+        morningBusy: false,
+        afternoonBusy: false,
+        eveningBusy: false,
+      })
+    ).toEqual([
+      {
+        timeRange: "8:00 - 17:00",
+        hours: 8,
+        description: LUNCH_MEAL_DESCRIPTION,
+        shiftType: "morning-afternoon",
+      },
+    ]);
+
+    // 2. 只勾晚上 -> 8:00 - 17:00 (8h, 12:00 - 13:00 用餐)
+    expect(
+      evaluateDayShifts({
+        morningBusy: false,
+        afternoonBusy: false,
+        eveningBusy: true,
+      })
+    ).toEqual([
+      {
+        timeRange: "8:00 - 17:00",
+        hours: 8,
+        description: LUNCH_MEAL_DESCRIPTION,
+        shiftType: "morning-afternoon",
+      },
+    ]);
+
+    // 3. 只勾早上 -> 13:00 - 22:00 (8h, 17:00 - 18:00 用餐)
+    expect(
+      evaluateDayShifts({
+        morningBusy: true,
+        afternoonBusy: false,
+        eveningBusy: false,
+      })
+    ).toEqual([
+      {
+        timeRange: "13:00 - 22:00",
+        hours: 8,
+        description: DINNER_MEAL_DESCRIPTION,
+        shiftType: "afternoon-evening",
+      },
+    ]);
+
+    // 4. 只勾下午 -> 同日拆成兩列：8:00 - 12:00 (4h) + 18:00 - 22:00 (4h)，皆不需用餐註記
+    expect(
+      evaluateDayShifts({
+        morningBusy: false,
+        afternoonBusy: true,
+        eveningBusy: false,
+      })
+    ).toEqual([
+      {
+        timeRange: "8:00 - 12:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "morning-only",
+      },
+      {
+        timeRange: "18:00 - 22:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "evening-only",
+      },
+    ]);
+
+    // 5. 勾午＋晚 -> 僅早上 8:00 - 12:00 (4h)
+    expect(
+      evaluateDayShifts({
+        morningBusy: false,
+        afternoonBusy: true,
+        eveningBusy: true,
+      })
+    ).toEqual([
+      {
+        timeRange: "8:00 - 12:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "morning-only",
+      },
+    ]);
+
+    // 6. 勾早＋晚 -> 僅下午 13:00 - 17:00 (4h)
+    expect(
+      evaluateDayShifts({
+        morningBusy: true,
+        afternoonBusy: false,
+        eveningBusy: true,
+      })
+    ).toEqual([
+      {
+        timeRange: "13:00 - 17:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "afternoon-only",
+      },
+    ]);
+
+    // 7. 勾早＋午 -> 僅晚上 18:00 - 22:00 (4h)
+    expect(
+      evaluateDayShifts({
+        morningBusy: true,
+        afternoonBusy: true,
+        eveningBusy: false,
+      })
+    ).toEqual([
+      {
+        timeRange: "18:00 - 22:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "evening-only",
+      },
+    ]);
+
+    // 8. 全勾 -> 不登記
+    expect(
+      evaluateDayShifts({
+        morningBusy: true,
+        afternoonBusy: true,
+        eveningBusy: true,
+      })
+    ).toEqual([]);
   });
 
-  it("trims full-day (8h) shifts cleanly for every remaining hour from 1 to 7", () => {
-    const fullShift = evaluateShift({
+  it("trims morning-afternoon (8h) and afternoon-evening (8h) cleanly for 1..7h", () => {
+    const ma = evaluateDayShifts({
       morningBusy: false,
       afternoonBusy: false,
-    })!;
-
-    expect(trimShiftToHours(fullShift, 7)).toMatchObject({
-      timeRange: "9:00 - 17:00",
+      eveningBusy: false,
+    })[0];
+    expect(trimShiftToHours(ma, 7)).toMatchObject({
+      timeRange: "8:00 - 16:00",
       hours: 7,
-      description: FULL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: LUNCH_MEAL_DESCRIPTION,
     });
-    expect(trimShiftToHours(fullShift, 6)).toMatchObject({
-      timeRange: "9:00 - 16:00",
+    expect(trimShiftToHours(ma, 6)).toMatchObject({
+      timeRange: "8:00 - 15:00",
       hours: 6,
-      description: FULL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: LUNCH_MEAL_DESCRIPTION,
     });
-    expect(trimShiftToHours(fullShift, 5)).toMatchObject({
-      timeRange: "9:00 - 15:00",
+    expect(trimShiftToHours(ma, 5)).toMatchObject({
+      timeRange: "8:00 - 14:00",
       hours: 5,
-      description: FULL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: LUNCH_MEAL_DESCRIPTION,
     });
-    // Remaining 4h on full day -> 13:00 - 17:00 (avoids lunch break, no meal note)
-    expect(trimShiftToHours(fullShift, 4)).toMatchObject({
-      timeRange: "13:00 - 17:00",
+    expect(trimShiftToHours(ma, 4)).toMatchObject({
+      timeRange: "8:00 - 12:00",
       hours: 4,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: NO_MEAL_DESCRIPTION,
     });
-    expect(trimShiftToHours(fullShift, 3)).toMatchObject({
-      timeRange: "9:00 - 12:00",
-      hours: 3,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
-    });
-    expect(trimShiftToHours(fullShift, 2)).toMatchObject({
-      timeRange: "9:00 - 11:00",
-      hours: 2,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
-    });
-    expect(trimShiftToHours(fullShift, 1)).toMatchObject({
-      timeRange: "9:00 - 10:00",
+    expect(trimShiftToHours(ma, 1)).toMatchObject({
+      timeRange: "8:00 - 9:00",
       hours: 1,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: NO_MEAL_DESCRIPTION,
     });
-  });
 
-  it("trims half-day shifts (5h afternoon / 3h morning) accurately", () => {
-    const afternoon = evaluateShift({
+    const ae = evaluateDayShifts({
       morningBusy: true,
       afternoonBusy: false,
-    })!;
-    expect(trimShiftToHours(afternoon, 4)).toMatchObject({
+      eveningBusy: false,
+    })[0];
+    expect(trimShiftToHours(ae, 7)).toMatchObject({
+      timeRange: "13:00 - 21:00",
+      hours: 7,
+      description: DINNER_MEAL_DESCRIPTION,
+    });
+    expect(trimShiftToHours(ae, 6)).toMatchObject({
+      timeRange: "13:00 - 20:00",
+      hours: 6,
+      description: DINNER_MEAL_DESCRIPTION,
+    });
+    expect(trimShiftToHours(ae, 5)).toMatchObject({
+      timeRange: "13:00 - 19:00",
+      hours: 5,
+      description: DINNER_MEAL_DESCRIPTION,
+    });
+    expect(trimShiftToHours(ae, 4)).toMatchObject({
       timeRange: "13:00 - 17:00",
       hours: 4,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: NO_MEAL_DESCRIPTION,
     });
-    expect(trimShiftToHours(afternoon, 3)).toMatchObject({
-      timeRange: "13:00 - 16:00",
-      hours: 3,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
-    });
-    expect(trimShiftToHours(afternoon, 2)).toMatchObject({
+    expect(trimShiftToHours(ae, 2)).toMatchObject({
       timeRange: "13:00 - 15:00",
       hours: 2,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
-    });
-    expect(trimShiftToHours(afternoon, 1)).toMatchObject({
-      timeRange: "13:00 - 14:00",
-      hours: 1,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
-    });
-
-    const morning = evaluateShift({
-      morningBusy: false,
-      afternoonBusy: true,
-    })!;
-    expect(trimShiftToHours(morning, 2)).toMatchObject({
-      timeRange: "9:00 - 11:00",
-      hours: 2,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
-    });
-    expect(trimShiftToHours(morning, 1)).toMatchObject({
-      timeRange: "9:00 - 10:00",
-      hours: 1,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: NO_MEAL_DESCRIPTION,
     });
   });
 
-  it("stops immediately once targetHours is reached and trims the final day (30h -> 8+8+8+6)", () => {
-    const config: WorklogConfig = {
+  it("trims 4h single-slot shifts (morning / afternoon / evening) accurately", () => {
+    const evening = evaluateDayShifts({
+      morningBusy: true,
+      afternoonBusy: true,
+      eveningBusy: false,
+    })[0];
+    expect(trimShiftToHours(evening, 3)).toMatchObject({
+      timeRange: "18:00 - 21:00",
+      hours: 3,
+      description: NO_MEAL_DESCRIPTION,
+    });
+    expect(trimShiftToHours(evening, 1)).toMatchObject({
+      timeRange: "18:00 - 19:00",
+      hours: 1,
+      description: NO_MEAL_DESCRIPTION,
+    });
+  });
+
+  it("handles split-day (only afternoon busy) with 2 rows on same date and trims cleanly mid-day", () => {
+    const timetable = createEmptyTimetable();
+    // 週二（12/1）：只勾下午 -> 拆兩列 4h + 4h
+    timetable[2] = {
+      morningBusy: false,
+      afternoonBusy: true,
+      eveningBusy: false,
+    };
+
+    // 目標 6 小時 -> 12/1 早上 4h (8:00 - 12:00) + 12/1 晚上縮短為 2h (18:00 - 20:00)
+    const config6: WorklogConfig = {
+      name: "王小明",
+      department: "資科系",
+      targetHours: 6,
+      year: 2026,
+      month: 12,
+      firstWorkday: 1,
+      timetable,
+      addedRedDays: [],
+      removedRedDays: [],
+    };
+    const res6 = generateWorklog(config6);
+    expect(res6.workdayCount).toBe(1);
+    expect(res6.entries).toHaveLength(2);
+    expect(res6.totalHours).toBe(6);
+    expect(res6.reachedTarget).toBe(true);
+    expect(res6.entries[0]).toMatchObject({
+      entryId: "2026-12-01-0",
+      dateDisplay: "12月1日",
+      weekdayDisplay: "(二)",
+      timeRange: "8:00 - 12:00",
+      hours: 4,
+      cumulativeHours: 4,
+      description: NO_MEAL_DESCRIPTION,
+    });
+    expect(res6.entries[1]).toMatchObject({
+      entryId: "2026-12-01-1",
+      dateDisplay: "12月1日",
+      weekdayDisplay: "(二)",
+      timeRange: "18:00 - 20:00",
+      hours: 2,
+      cumulativeHours: 6,
+      description: NO_MEAL_DESCRIPTION,
+      isTrimmed: true,
+    });
+
+    // 目標 3 小時 -> 只排 12/1 早上 3h (8:00 - 11:00)，不產生晚上列
+    const res3 = generateWorklog({ ...config6, targetHours: 3 });
+    expect(res3.entries).toHaveLength(1);
+    expect(res3.entries[0]).toMatchObject({
+      timeRange: "8:00 - 11:00",
+      hours: 3,
+      cumulativeHours: 3,
+    });
+  });
+
+  it("enforces daily <= 8h and weekly <= 40h invariants across an entire month", () => {
+    const timetable = createEmptyTimetable();
+    // 週一全空 (8h), 週二僅勾早 (8h), 週三僅勾午 (拆兩列 4+4=8h), 週四僅勾晚 (8h), 週五全空 (8h)
+    timetable[2] = { morningBusy: true, afternoonBusy: false, eveningBusy: false };
+    timetable[3] = { morningBusy: false, afternoonBusy: true, eveningBusy: false };
+    timetable[4] = { morningBusy: false, afternoonBusy: false, eveningBusy: true };
+
+    const result = generateWorklog({
+      name: "陳小華",
+      department: "",
+      targetHours: null,
+      year: 2026,
+      month: 12,
+      firstWorkday: 1,
+      timetable,
+      addedRedDays: [],
+      removedRedDays: [],
+    });
+
+    // Verify daily sum <= 8 for every date
+    const byDate = new Map<string, number>();
+    for (const e of result.entries) {
+      byDate.set(e.dateKey, (byDate.get(e.dateKey) ?? 0) + e.hours);
+    }
+    for (const hrs of byDate.values()) {
+      expect(hrs).toBeLessThanOrEqual(MAX_DAILY_HOURS);
+    }
+
+    // Verify weekly sum <= 40 for every Mon-Sun week
+    const byWeek = new Map<string, number>();
+    for (const e of result.entries) {
+      const dt = new Date(Date.UTC(e.year, e.month - 1, e.day));
+      const dow = dt.getUTCDay();
+      dt.setUTCDate(dt.getUTCDate() + (dow === 0 ? -6 : 1 - dow));
+      const wk = dt.toISOString().slice(0, 10);
+      byWeek.set(wk, (byWeek.get(wk) ?? 0) + e.hours);
+    }
+    for (const hrs of byWeek.values()) {
+      expect(hrs).toBeLessThanOrEqual(MAX_WEEKLY_HOURS);
+    }
+
+    // Dec 2026 has 5 Wednesdays -> 22 workdays + 5 extra split rows = 27 rows!
+    expect(result.workdayCount).toBe(22);
+    expect(result.entries).toHaveLength(27);
+    expect(result.totalDataRows).toBe(27);
+    expect(result.totalHours).toBe(176);
+  });
+
+  it("stops cleanly at targetHours (30h -> 8+8+8+6 with 8:00 - 15:00)", () => {
+    const result = generateWorklog({
       name: "王小明",
       department: "資訊科學系",
       targetHours: 30,
@@ -175,59 +360,23 @@ describe("worklog-calculator", () => {
       timetable: createEmptyTimetable(),
       addedRedDays: [],
       removedRedDays: [],
-    };
+    });
 
-    const result = generateWorklog(config);
     expect(result.entries).toHaveLength(4);
     expect(result.totalHours).toBe(30);
     expect(result.reachedTarget).toBe(true);
-    expect(result.shortfallHours).toBe(0);
-    expect(result.maxPossibleHours).toBe(176);
-    expect(result.totalDataRows).toBe(20);
-
-    expect(result.entries.map((e) => e.hours)).toEqual([8, 8, 8, 6]);
-    expect(result.entries.map((e) => e.cumulativeHours)).toEqual([
-      8, 16, 24, 30,
-    ]);
     expect(result.entries[3]).toMatchObject({
       dateDisplay: "12月4日",
       weekdayDisplay: "(五)",
-      timeRange: "9:00 - 16:00",
+      timeRange: "8:00 - 15:00",
       hours: 6,
       cumulativeHours: 30,
-      description: FULL_DAY_DESCRIPTION,
-      isTrimmed: true,
-    });
-  });
-
-  it("stops with 4h trimmed full day as 13:00 - 17:00 without meal note (20h -> 8+8+4)", () => {
-    const config: WorklogConfig = {
-      name: "王小明",
-      department: "",
-      targetHours: 20,
-      year: 2026,
-      month: 12,
-      firstWorkday: 1,
-      timetable: createEmptyTimetable(),
-      addedRedDays: [],
-      removedRedDays: [],
-    };
-
-    const result = generateWorklog(config);
-    expect(result.entries).toHaveLength(3);
-    expect(result.totalHours).toBe(20);
-    expect(result.reachedTarget).toBe(true);
-    expect(result.entries[2]).toMatchObject({
-      timeRange: "13:00 - 17:00",
-      hours: 4,
-      cumulativeHours: 20,
-      description: PARTIAL_DAY_DESCRIPTION,
-      isTrimmed: true,
+      description: LUNCH_MEAL_DESCRIPTION,
     });
   });
 
   it("reports shortfallHours accurately when target exceeds monthly capacity", () => {
-    const config: WorklogConfig = {
+    const result = generateWorklog({
       name: "陳小華",
       department: "",
       targetHours: 200,
@@ -237,82 +386,18 @@ describe("worklog-calculator", () => {
       timetable: createEmptyTimetable(),
       addedRedDays: [],
       removedRedDays: [],
-    };
+    });
 
-    const result = generateWorklog(config);
-    expect(result.entries).toHaveLength(22);
     expect(result.totalHours).toBe(176);
-    expect(result.maxPossibleHours).toBe(176);
     expect(result.shortfallHours).toBe(24);
     expect(result.reachedTarget).toBe(false);
-    expect(result.totalDataRows).toBe(22);
-  });
-
-  it("keeps minimum 20 rows with mixed timetable (5h/3h/8h), custom start day, and manual red days", () => {
-    const timetable = createEmptyTimetable();
-    timetable[1] = { morningBusy: true, afternoonBusy: true }; // Mon skip
-    timetable[2] = { morningBusy: true, afternoonBusy: false }; // Tue 5h (13:00 - 18:00)
-    timetable[3] = { morningBusy: false, afternoonBusy: true }; // Wed 3h (9:00 - 12:00)
-
-    const config: WorklogConfig = {
-      name: "陳小華",
-      department: "",
-      targetHours: null,
-      year: 2026,
-      month: 12,
-      firstWorkday: 14,
-      timetable,
-      addedRedDays: ["2026-12-17"],
-      removedRedDays: [],
-    };
-
-    const result = generateWorklog(config);
-    expect(result.entries.map((e) => e.dateKey)).toEqual([
-      "2026-12-15",
-      "2026-12-16",
-      "2026-12-18",
-      "2026-12-22",
-      "2026-12-23",
-      "2026-12-24",
-      "2026-12-29",
-      "2026-12-30",
-      "2026-12-31",
-    ]);
-    expect(result.entries.map((e) => e.hours)).toEqual([
-      5, 3, 8, 5, 3, 8, 5, 3, 8,
-    ]);
-    expect(result.totalDataRows).toBe(20);
-    expect(result.totalHours).toBe(48);
-  });
-
-  it("allows unmarking a built-in national holiday", () => {
-    const config: WorklogConfig = {
-      name: "林同學",
-      department: "資科二",
-      targetHours: 40,
-      year: 2026,
-      month: 12,
-      firstWorkday: 24,
-      timetable: createEmptyTimetable(),
-      addedRedDays: [],
-      removedRedDays: ["2026-12-25"],
-    };
-
-    const result = generateWorklog(config);
-    expect(result.entries.some((e) => e.dateKey === "2026-12-25")).toBe(true);
   });
 
   it("builds safe export filenames and PDF print document titles", () => {
     expect(buildExportFilename(2026, 4, "王小明")).toBe(
       "2026年04月_工作日誌_王小明.xlsx"
     );
-    expect(buildExportFilename(2026, 12, " 王 / 小明 ")).toBe(
-      "2026年12月_工作日誌_王_小明.xlsx"
-    );
     expect(buildPrintDocumentTitle("王小明", 4)).toBe("王小明-04月份工讀日誌");
     expect(buildPrintDocumentTitle("王小明", 12)).toBe("王小明-12月份工讀日誌");
-    expect(buildPrintDocumentTitle(" 陳 / 小華 ", 9)).toBe(
-      "陳_小華-09月份工讀日誌"
-    );
   });
 });

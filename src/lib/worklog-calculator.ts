@@ -2,6 +2,8 @@ import { getBuiltInHolidayName } from "./taiwan-holidays";
 import type {
   CalendarDayInfo,
   DayAvailability,
+  ShiftSegment,
+  ShiftType,
   WeekdayKey,
   WeeklyTimetable,
   WorklogConfig,
@@ -10,6 +12,8 @@ import type {
 } from "./types";
 
 export const MIN_TEMPLATE_ROWS = 20;
+export const MAX_DAILY_HOURS = 8;
+export const MAX_WEEKLY_HOURS = 40;
 
 export const WEEKDAY_CHINESE: Record<number, string> = {
   0: "日",
@@ -21,17 +25,17 @@ export const WEEKDAY_CHINESE: Record<number, string> = {
   6: "六",
 };
 
-export const FULL_DAY_DESCRIPTION = "協助計畫事項（12:00 - 13:00 用餐）";
-export const AFTERNOON_ONLY_DESCRIPTION = "協助計畫事項（17:00 - 18:00 用餐）";
-export const PARTIAL_DAY_DESCRIPTION = "協助計畫事項";
+export const LUNCH_MEAL_DESCRIPTION = "協助計畫事項（12:00 - 13:00 用餐）";
+export const DINNER_MEAL_DESCRIPTION = "協助計畫事項（17:00 - 18:00 用餐）";
+export const NO_MEAL_DESCRIPTION = "協助計畫事項";
 
 export function createEmptyTimetable(): WeeklyTimetable {
   return {
-    1: { morningBusy: false, afternoonBusy: false },
-    2: { morningBusy: false, afternoonBusy: false },
-    3: { morningBusy: false, afternoonBusy: false },
-    4: { morningBusy: false, afternoonBusy: false },
-    5: { morningBusy: false, afternoonBusy: false },
+    1: { morningBusy: false, afternoonBusy: false, eveningBusy: false },
+    2: { morningBusy: false, afternoonBusy: false, eveningBusy: false },
+    3: { morningBusy: false, afternoonBusy: false, eveningBusy: false },
+    4: { morningBusy: false, afternoonBusy: false, eveningBusy: false },
+    5: { morningBusy: false, afternoonBusy: false, eveningBusy: false },
   };
 }
 
@@ -50,6 +54,21 @@ export function getDaysInMonth(year: number, month: number): number {
  */
 export function getDayOfWeek(year: number, month: number, day: number): number {
   return new Date(year, month - 1, day).getDay();
+}
+
+/**
+ * 取得以週一為起點的該週鍵值（YYYY-MM-DD），用於確保每週累計工時不超過 40 小時
+ */
+function getWeekKey(year: number, month: number, day: number): string {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const dow = date.getUTCDay(); // 0=Sun..6=Sat
+  const diffToMonday = dow === 0 ? -6 : 1 - dow;
+  date.setUTCDate(date.getUTCDate() + diffToMonday);
+  return formatDateKey(
+    date.getUTCFullYear(),
+    date.getUTCMonth() + 1,
+    date.getUTCDate()
+  );
 }
 
 export function formatWeekdayDisplay(dayOfWeek: number): string {
@@ -82,7 +101,6 @@ export function getMonthCalendarDays(
     const isManuallyAdded = addedSet.has(dateKey);
     const isManuallyRemoved = removedSet.has(dateKey);
 
-    // 週六日恆為紅字；平日則依「(內建假日且未被手動取消) 或 手動新增」決定
     const isRedDay =
       isWeekend ||
       (builtInHolidayName !== null && !isManuallyRemoved) ||
@@ -118,118 +136,191 @@ export function getFirstWorkdayOfMonth(
 }
 
 /**
- * 根據單日課表計算排班規則；若上下午皆有課回傳 null（不填該日）
+ * 根據單日三時段課表（早 08-12 / 午 13-17 / 晚 18-22）計算該日排班段落（0、1 或 2 列，單日上限 8 小時）：
+ * - 都不勾選 或 只勾晚上有課 -> 1 列：8:00 - 17:00（8h，12:00 - 13:00 用餐）
+ * - 只勾早上有課 -> 1 列：13:00 - 22:00（8h，17:00 - 18:00 用餐）
+ * - 只勾下午有課 -> 2 列：8:00 - 12:00（4h）＋ 18:00 - 22:00（4h），合計 8h（皆不需用餐註記）
+ * - 勾選兩格（剩單一時段）-> 1 列：對應 4h 時段（不需用餐註記）
+ * - 三格皆勾選 -> 空陣列（略過不填該日）
  */
-export function evaluateShift(availability: DayAvailability): {
-  timeRange: string;
-  hours: 8 | 5 | 3;
-  description: string;
-  shiftType: "full" | "afternoon-only" | "morning-only";
-} | null {
-  const { morningBusy, afternoonBusy } = availability;
+export function evaluateDayShifts(
+  availability: DayAvailability
+): ShiftSegment[] {
+  const { morningBusy, afternoonBusy, eveningBusy } = availability;
 
-  if (morningBusy && afternoonBusy) {
-    return null;
+  // 三格皆有課 -> 不填該日
+  if (morningBusy && afternoonBusy && eveningBusy) {
+    return [];
   }
+
+  // 早、午皆空（不論晚上有沒有課，一天上限 8 小時，優先排早＋午）
   if (!morningBusy && !afternoonBusy) {
-    return {
-      timeRange: "9:00 - 18:00",
-      hours: 8,
-      description: FULL_DAY_DESCRIPTION,
-      shiftType: "full",
-    };
+    return [
+      {
+        timeRange: "8:00 - 17:00",
+        hours: 8,
+        description: LUNCH_MEAL_DESCRIPTION,
+        shiftType: "morning-afternoon",
+      },
+    ];
   }
-  if (morningBusy && !afternoonBusy) {
-    return {
-      timeRange: "13:00 - 19:00",
-      hours: 5,
-      description: AFTERNOON_ONLY_DESCRIPTION,
-      shiftType: "afternoon-only",
-    };
+
+  // 只勾早上有課（午、晚皆空）-> 排午＋晚 8 小時（17:00 - 18:00 用餐）
+  if (morningBusy && !afternoonBusy && !eveningBusy) {
+    return [
+      {
+        timeRange: "13:00 - 22:00",
+        hours: 8,
+        description: DINNER_MEAL_DESCRIPTION,
+        shiftType: "afternoon-evening",
+      },
+    ];
   }
-  return {
-    timeRange: "9:00 - 12:00",
-    hours: 3,
-    description: PARTIAL_DAY_DESCRIPTION,
-    shiftType: "morning-only",
-  };
+
+  // 只勾下午有課（早、晚皆空）-> 同日拆成兩列，各 4h（不需用餐註記）
+  if (!morningBusy && afternoonBusy && !eveningBusy) {
+    return [
+      {
+        timeRange: "8:00 - 12:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "morning-only",
+      },
+      {
+        timeRange: "18:00 - 22:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "evening-only",
+      },
+    ];
+  }
+
+  // 僅早上可排（勾午＋晚）
+  if (!morningBusy && afternoonBusy && eveningBusy) {
+    return [
+      {
+        timeRange: "8:00 - 12:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "morning-only",
+      },
+    ];
+  }
+
+  // 僅下午可排（勾早＋晚）
+  if (morningBusy && !afternoonBusy && eveningBusy) {
+    return [
+      {
+        timeRange: "13:00 - 17:00",
+        hours: 4,
+        description: NO_MEAL_DESCRIPTION,
+        shiftType: "afternoon-only",
+      },
+    ];
+  }
+
+  // 僅晚上可排（勾早＋午）
+  return [
+    {
+      timeRange: "18:00 - 22:00",
+      hours: 4,
+      description: NO_MEAL_DESCRIPTION,
+      shiftType: "evening-only",
+    },
+  ];
 }
 
 /**
- * 將單日排班縮短為指定的正整數時數（1 <= requestedHours < shift.hours），剛好湊滿目標時數：
- * - full (原 8h, 9:00 - 18:00, 午休 12:00 - 13:00):
- *   - 5~7h: 9:00 起算加上 1 小時用餐（12:00 - 13:00），故結束時間為 (10 + h):00，並註明用餐
- *   - 4h: 13:00 - 17:00（避開午休、免註明用餐）
- *   - 1~3h: 9:00 - (9 + h):00（免註明用餐）
- * - afternoon-only (原 5h, 13:00 - 19:00, 用餐 17:00 - 18:00):
- *   - 1~4h: 13:00 - (13 + h):00（4小時以內，結束於 17:00 前，免註明用餐）
- * - morning-only (原 3h, 9:00 - 12:00):
- *   - 1~2h: 9:00 - (9 + h):00（免註明用餐）
+ * 將單一排班段落縮短為指定的正整數時數（1 <= requestedHours < segment.hours），剛好湊滿目標時數：
+ * - morning-afternoon (原 8h, 8:00 - 17:00, 午休 12:00 - 13:00):
+ *   - 5~7h: 8:00 - (9 + h):00，附 12:00 - 13:00 用餐註記
+ *   - 1~4h: 8:00 - (8 + h):00，不需用餐註記
+ * - afternoon-evening (原 8h, 13:00 - 22:00, 晚餐 17:00 - 18:00):
+ *   - 5~7h: 13:00 - (14 + h):00，附 17:00 - 18:00 用餐註記
+ *   - 1~4h: 13:00 - (13 + h):00，不需用餐註記
+ * - morning-only (原 4h, 8:00 - 12:00): 8:00 - (8 + h):00
+ * - afternoon-only (原 4h, 13:00 - 17:00): 13:00 - (13 + h):00
+ * - evening-only (原 4h, 18:00 - 22:00): 18:00 - (18 + h):00
  */
 export function trimShiftToHours(
-  shift: {
-    timeRange: string;
-    hours: 8 | 5 | 3;
-    description: string;
-    shiftType: "full" | "afternoon-only" | "morning-only";
-  },
+  segment: ShiftSegment,
   requestedHours: number
 ): {
   timeRange: string;
   hours: number;
   description: string;
-  shiftType: "full" | "afternoon-only" | "morning-only";
+  shiftType: ShiftType;
   isTrimmed: boolean;
 } {
-  if (requestedHours >= shift.hours) {
-    return { ...shift, isTrimmed: false };
+  if (requestedHours >= segment.hours) {
+    return { ...segment, isTrimmed: false };
   }
 
   const h = Math.max(1, Math.floor(requestedHours));
 
-  if (shift.shiftType === "full") {
+  if (segment.shiftType === "morning-afternoon") {
     if (h >= 5) {
       return {
-        timeRange: `9:00 - ${10 + h}:00`,
+        timeRange: `8:00 - ${9 + h}:00`,
         hours: h,
-        description: FULL_DAY_DESCRIPTION,
-        shiftType: "full",
-        isTrimmed: true,
-      };
-    }
-    if (h === 4) {
-      return {
-        timeRange: "13:00 - 17:00",
-        hours: 4,
-        description: PARTIAL_DAY_DESCRIPTION,
-        shiftType: "full",
+        description: LUNCH_MEAL_DESCRIPTION,
+        shiftType: "morning-afternoon",
         isTrimmed: true,
       };
     }
     return {
-      timeRange: `9:00 - ${9 + h}:00`,
+      timeRange: `8:00 - ${8 + h}:00`,
       hours: h,
-      description: PARTIAL_DAY_DESCRIPTION,
-      shiftType: "full",
+      description: NO_MEAL_DESCRIPTION,
+      shiftType: "morning-afternoon",
       isTrimmed: true,
     };
   }
 
-  if (shift.shiftType === "afternoon-only") {
+  if (segment.shiftType === "afternoon-evening") {
+    if (h >= 5) {
+      return {
+        timeRange: `13:00 - ${14 + h}:00`,
+        hours: h,
+        description: DINNER_MEAL_DESCRIPTION,
+        shiftType: "afternoon-evening",
+        isTrimmed: true,
+      };
+    }
     return {
       timeRange: `13:00 - ${13 + h}:00`,
       hours: h,
-      description: PARTIAL_DAY_DESCRIPTION,
+      description: NO_MEAL_DESCRIPTION,
+      shiftType: "afternoon-evening",
+      isTrimmed: true,
+    };
+  }
+
+  if (segment.shiftType === "morning-only") {
+    return {
+      timeRange: `8:00 - ${8 + h}:00`,
+      hours: h,
+      description: NO_MEAL_DESCRIPTION,
+      shiftType: "morning-only",
+      isTrimmed: true,
+    };
+  }
+
+  if (segment.shiftType === "afternoon-only") {
+    return {
+      timeRange: `13:00 - ${13 + h}:00`,
+      hours: h,
+      description: NO_MEAL_DESCRIPTION,
       shiftType: "afternoon-only",
       isTrimmed: true,
     };
   }
 
   return {
-    timeRange: `9:00 - ${9 + h}:00`,
+    timeRange: `18:00 - ${18 + h}:00`,
     hours: h,
-    description: PARTIAL_DAY_DESCRIPTION,
-    shiftType: "morning-only",
+    description: NO_MEAL_DESCRIPTION,
+    shiftType: "evening-only",
     isTrimmed: true,
   };
 }
@@ -246,7 +337,7 @@ export function parseTargetHours(raw: string): number | null {
 }
 
 /**
- * 依據完整設定產出當月工作日誌明細與統計
+ * 依據完整設定產出當月工作日誌明細與統計（嚴格遵守單日 <= 8 小時、每週 <= 40 小時）
  */
 export function generateWorklog(config: WorklogConfig): WorklogResult {
   const {
@@ -273,6 +364,10 @@ export function generateWorklog(config: WorklogConfig): WorklogResult {
 
   const clampedStart = Math.max(1, Math.min(firstWorkday, calendarDays.length));
   const entries: WorklogEntry[] = [];
+  const usedDates = new Set<string>();
+  const weeklyHoursUsed = new Map<string, number>();
+  const weeklyPossibleUsed = new Map<string, number>();
+
   let cumulativeHours = 0;
   let maxPossibleHours = 0;
   let skippedHolidayCount = 0;
@@ -294,43 +389,86 @@ export function generateWorklog(config: WorklogConfig): WorklogResult {
     const availability = timetable[weekdayKey] ?? {
       morningBusy: false,
       afternoonBusy: false,
+      eveningBusy: false,
     };
 
-    const baseShift = evaluateShift(availability);
-    if (!baseShift) {
+    const segments = evaluateDayShifts(availability);
+    if (segments.length === 0) {
       skippedTimetableCount += 1;
       continue;
     }
 
-    maxPossibleHours += baseShift.hours;
+    const weekKey = getWeekKey(year, month, dayInfo.day);
+    let dailyPossibleUsed = 0;
+    let dailyActualUsed = 0;
 
-    // 若已達目標時數則不再登記後續日期（但仍持續累加 maxPossibleHours 供介面參考）
-    if (normalizedTarget !== null && cumulativeHours >= normalizedTarget) {
-      continue;
-    }
+    segments.forEach((segment, segIdx) => {
+      // 計算本月理論可排上限（同樣受單日 8h、每週 40h 上限保護）
+      const weekPossibleLeft =
+        MAX_WEEKLY_HOURS - (weeklyPossibleUsed.get(weekKey) ?? 0);
+      const dayPossibleLeft = MAX_DAILY_HOURS - dailyPossibleUsed;
+      const possibleAdd = Math.min(
+        segment.hours,
+        Math.max(0, dayPossibleLeft),
+        Math.max(0, weekPossibleLeft)
+      );
+      if (possibleAdd > 0) {
+        dailyPossibleUsed += possibleAdd;
+        weeklyPossibleUsed.set(
+          weekKey,
+          (weeklyPossibleUsed.get(weekKey) ?? 0) + possibleAdd
+        );
+        maxPossibleHours += possibleAdd;
+      }
 
-    const remaining =
-      normalizedTarget !== null
-        ? normalizedTarget - cumulativeHours
-        : baseShift.hours;
+      // 若已達目標時數則不再登記後續段落
+      if (normalizedTarget !== null && cumulativeHours >= normalizedTarget) {
+        return;
+      }
 
-    const finalShift = trimShiftToHours(baseShift, remaining);
-    cumulativeHours += finalShift.hours;
+      const weekLeft = MAX_WEEKLY_HOURS - (weeklyHoursUsed.get(weekKey) ?? 0);
+      const dayLeft = MAX_DAILY_HOURS - dailyActualUsed;
+      const targetLeft =
+        normalizedTarget !== null
+          ? normalizedTarget - cumulativeHours
+          : segment.hours;
 
-    entries.push({
-      dateKey: dayInfo.dateKey,
-      year,
-      month,
-      day: dayInfo.day,
-      dayOfWeek: weekdayKey,
-      dateDisplay: formatDateDisplay(month, dayInfo.day),
-      weekdayDisplay: formatWeekdayDisplay(dayInfo.dayOfWeek),
-      timeRange: finalShift.timeRange,
-      hours: finalShift.hours,
-      cumulativeHours,
-      description: finalShift.description,
-      shiftType: finalShift.shiftType,
-      isTrimmed: finalShift.isTrimmed,
+      const allowedHours = Math.min(
+        segment.hours,
+        dayLeft,
+        weekLeft,
+        targetLeft
+      );
+
+      if (allowedHours <= 0) {
+        return;
+      }
+
+      const finalShift = trimShiftToHours(segment, allowedHours);
+      cumulativeHours += finalShift.hours;
+      dailyActualUsed += finalShift.hours;
+      weeklyHoursUsed.set(
+        weekKey,
+        (weeklyHoursUsed.get(weekKey) ?? 0) + finalShift.hours
+      );
+      usedDates.add(dayInfo.dateKey);
+
+      entries.push({
+        entryId: `${dayInfo.dateKey}-${segIdx}`,
+        dateKey: dayInfo.dateKey,
+        year,
+        month,
+        day: dayInfo.day,
+        dayOfWeek: weekdayKey,
+        dateDisplay: formatDateDisplay(month, dayInfo.day),
+        weekdayDisplay: formatWeekdayDisplay(dayInfo.dayOfWeek),
+        timeRange: finalShift.timeRange,
+        hours: finalShift.hours,
+        cumulativeHours,
+        description: finalShift.description,
+        shiftType: finalShift.shiftType,
+        isTrimmed: finalShift.isTrimmed,
+      });
     });
   }
 
@@ -341,6 +479,7 @@ export function generateWorklog(config: WorklogConfig): WorklogResult {
 
   return {
     entries,
+    workdayCount: usedDates.size,
     totalHours: cumulativeHours,
     targetHours: normalizedTarget,
     shortfallHours,

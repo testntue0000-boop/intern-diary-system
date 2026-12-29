@@ -1,12 +1,16 @@
 "use client";
 
-import { Check, Coffee, Eraser } from "lucide-react";
-import type { WeekdayKey, WeeklyTimetable } from "@/lib/types";
-import { evaluateShift } from "@/lib/worklog-calculator";
+import { Check, Coffee, Eraser, Utensils } from "lucide-react";
+import type {
+  TimetableSlotKey,
+  WeekdayKey,
+  WeeklyTimetable,
+} from "@/lib/types";
+import { evaluateDayShifts } from "@/lib/worklog-calculator";
 
 interface StepTimetableProps {
   timetable: WeeklyTimetable;
-  onToggleSlot: (day: WeekdayKey, slot: "morningBusy" | "afternoonBusy") => void;
+  onToggleSlot: (day: WeekdayKey, slot: TimetableSlotKey) => void;
   onClearTimetable: () => void;
 }
 
@@ -24,8 +28,48 @@ export function StepTimetable({
   onClearTimetable,
 }: StepTimetableProps) {
   const hasAnyChecked = WEEKDAYS.some(
-    ({ key }) => timetable[key].morningBusy || timetable[key].afternoonBusy
+    ({ key }) =>
+      timetable[key].morningBusy ||
+      timetable[key].afternoonBusy ||
+      timetable[key].eveningBusy
   );
+
+  function renderSlotCells(slot: TimetableSlotKey, slotLabel: string) {
+    return WEEKDAYS.map((wd) => {
+      const busy = timetable[wd.key][slot];
+      return (
+        <td key={wd.key} className="p-1 sm:p-1.5">
+          <button
+            type="button"
+            role="checkbox"
+            aria-checked={busy}
+            aria-label={`${wd.label}${slotLabel}有課`}
+            onClick={() => onToggleSlot(wd.key, slot)}
+            className={[
+              "w-full h-12 sm:h-13 rounded-2xl border flex flex-col items-center justify-center gap-0.5 cursor-pointer select-none",
+              busy
+                ? "bg-white border-white text-black"
+                : "bg-white/[0.05] border-white/15 text-white/65 hover:border-white/50 hover:text-white hover:bg-white/10",
+            ].join(" ")}
+          >
+            <span
+              className={[
+                "w-4 h-4 rounded-full flex items-center justify-center border",
+                busy
+                  ? "bg-black border-black text-white"
+                  : "bg-transparent border-white/35",
+              ].join(" ")}
+            >
+              {busy && <Check className="w-2.5 h-2.5" strokeWidth={3} />}
+            </span>
+            <span className="text-[10px] sm:text-[11px] font-semibold leading-none whitespace-nowrap">
+              {busy ? "有課" : "可排"}
+            </span>
+          </button>
+        </td>
+      );
+    });
+  }
 
   return (
     <section aria-labelledby="step-3-heading" className="space-y-4">
@@ -41,7 +85,7 @@ export function StepTimetable({
             勾選每週有課時段
           </h2>
           <p className="text-xs sm:text-sm text-white/65 mt-1">
-            請勾選<strong className="text-white">不能上班（有課）</strong>的格子，每週課表將自動套用至整個月。
+            請勾選<strong className="text-white">不能上班（有課）</strong>的格子，每週課表將自動套用至整個月（每日上限 8 小時、每週上限 40 小時）。
           </p>
         </div>
 
@@ -57,12 +101,12 @@ export function StepTimetable({
         )}
       </div>
 
-      {/* 課表主表格 */}
+      {/* 三時段課表主表格 */}
       <div className="rounded-3xl border border-white/15 bg-white/[0.04] overflow-hidden">
         <table className="w-full border-collapse table-fixed">
           <thead>
             <tr className="border-b border-white/12 bg-white/[0.05]">
-              <th className="w-[54px] sm:w-[78px] px-2 py-2.5 text-left text-[11px] sm:text-xs font-medium text-white/60">
+              <th className="w-[56px] sm:w-[76px] px-2 py-2.5 text-left text-[11px] sm:text-xs font-medium text-white/60">
                 時段
               </th>
               {WEEKDAYS.map((wd) => (
@@ -76,121 +120,73 @@ export function StepTimetable({
             </tr>
           </thead>
           <tbody>
-            {/* 早上 */}
+            {/* 早上 08:00 - 12:00 */}
             <tr className="border-b border-white/10">
               <td className="px-2 py-2 align-middle">
                 <div className="text-[11px] sm:text-xs font-semibold text-white whitespace-nowrap">
                   早上
                 </div>
                 <div className="text-[9px] sm:text-[10px] text-white/45 tabular-nums leading-tight">
-                  09-12
+                  08-12
                 </div>
               </td>
-              {WEEKDAYS.map((wd) => {
-                const busy = timetable[wd.key].morningBusy;
-                return (
-                  <td key={wd.key} className="p-1 sm:p-1.5">
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={busy}
-                      aria-label={`${wd.label}早上有課`}
-                      onClick={() => onToggleSlot(wd.key, "morningBusy")}
-                      className={[
-                        "w-full h-13 sm:h-14 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer select-none",
-                        busy
-                          ? "bg-white border-white text-black"
-                          : "bg-white/[0.05] border-white/15 text-white/65 hover:border-white/50 hover:text-white hover:bg-white/10",
-                      ].join(" ")}
-                    >
-                      <span
-                        className={[
-                          "w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center border",
-                          busy
-                            ? "bg-black border-black text-white"
-                            : "bg-transparent border-white/35",
-                        ].join(" ")}
-                      >
-                        {busy && (
-                          <Check
-                            className="w-2.5 h-2.5 sm:w-3 sm:h-3"
-                            strokeWidth={3}
-                          />
-                        )}
-                      </span>
-                      <span className="text-[10px] sm:text-[11px] font-semibold leading-none whitespace-nowrap">
-                        {busy ? "有課" : "可排"}
-                      </span>
-                    </button>
-                  </td>
-                );
-              })}
+              {renderSlotCells("morningBusy", "早上")}
             </tr>
 
             {/* 中午午休時間（分隔列、不可勾選） */}
             <tr className="border-b border-white/10 bg-white/[0.04]">
-              <td className="px-2 py-2 align-middle">
-                <div className="text-[11px] sm:text-xs font-medium text-white/55 whitespace-nowrap">
+              <td className="px-2 py-1.5 align-middle">
+                <div className="text-[10px] sm:text-[11px] font-medium text-white/55 whitespace-nowrap">
                   午休
                 </div>
               </td>
-              <td colSpan={5} className="px-2 py-2 text-center">
-                <div className="inline-flex items-center justify-center gap-1.5 text-[11px] font-medium text-white/50">
-                  <Coffee className="w-3.5 h-3.5 shrink-0" />
-                  <span>中午午休時間（12:00 - 13:00 · 免勾選）</span>
+              <td colSpan={5} className="px-2 py-1.5 text-center">
+                <div className="inline-flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-medium text-white/50">
+                  <Coffee className="w-3 h-3 shrink-0" />
+                  <span>中午午休（12:00 - 13:00 · 免勾選）</span>
                 </div>
               </td>
             </tr>
 
-            {/* 下午 */}
+            {/* 下午 13:00 - 17:00 */}
             <tr className="border-b border-white/10">
               <td className="px-2 py-2 align-middle">
                 <div className="text-[11px] sm:text-xs font-semibold text-white whitespace-nowrap">
                   下午
                 </div>
                 <div className="text-[9px] sm:text-[10px] text-white/45 tabular-nums leading-tight">
-                  13:00起
+                  13-17
                 </div>
               </td>
-              {WEEKDAYS.map((wd) => {
-                const busy = timetable[wd.key].afternoonBusy;
-                return (
-                  <td key={wd.key} className="p-1 sm:p-1.5">
-                    <button
-                      type="button"
-                      role="checkbox"
-                      aria-checked={busy}
-                      aria-label={`${wd.label}下午有課`}
-                      onClick={() => onToggleSlot(wd.key, "afternoonBusy")}
-                      className={[
-                        "w-full h-13 sm:h-14 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer select-none",
-                        busy
-                          ? "bg-white border-white text-black"
-                          : "bg-white/[0.05] border-white/15 text-white/65 hover:border-white/50 hover:text-white hover:bg-white/10",
-                      ].join(" ")}
-                    >
-                      <span
-                        className={[
-                          "w-4 h-4 sm:w-5 sm:h-5 rounded-full flex items-center justify-center border",
-                          busy
-                            ? "bg-black border-black text-white"
-                            : "bg-transparent border-white/35",
-                        ].join(" ")}
-                      >
-                        {busy && (
-                          <Check
-                            className="w-2.5 h-2.5 sm:w-3 sm:h-3"
-                            strokeWidth={3}
-                          />
-                        )}
-                      </span>
-                      <span className="text-[10px] sm:text-[11px] font-semibold leading-none whitespace-nowrap">
-                        {busy ? "有課" : "可排"}
-                      </span>
-                    </button>
-                  </td>
-                );
-              })}
+              {renderSlotCells("afternoonBusy", "下午")}
+            </tr>
+
+            {/* 傍晚用餐時間（分隔列、不可勾選） */}
+            <tr className="border-b border-white/10 bg-white/[0.04]">
+              <td className="px-2 py-1.5 align-middle">
+                <div className="text-[10px] sm:text-[11px] font-medium text-white/55 whitespace-nowrap">
+                  晚餐
+                </div>
+              </td>
+              <td colSpan={5} className="px-2 py-1.5 text-center">
+                <div className="inline-flex items-center justify-center gap-1.5 text-[10px] sm:text-[11px] font-medium text-white/50">
+                  <Utensils className="w-3 h-3 shrink-0" />
+                  <span>用餐時間（17:00 - 18:00 · 免勾選）</span>
+                </div>
+              </td>
+            </tr>
+
+            {/* 晚上 18:00 - 22:00 */}
+            <tr className="border-b border-white/10">
+              <td className="px-2 py-2 align-middle">
+                <div className="text-[11px] sm:text-xs font-semibold text-white whitespace-nowrap">
+                  晚上
+                </div>
+                <div className="text-[9px] sm:text-[10px] text-white/45 tabular-nums leading-tight">
+                  18-22
+                </div>
+              </td>
+              {renderSlotCells("eveningBusy", "晚上")}
             </tr>
 
             {/* 每日結果預覽 */}
@@ -199,19 +195,22 @@ export function StepTimetable({
                 排班
               </td>
               {WEEKDAYS.map((wd) => {
-                const shift = evaluateShift(timetable[wd.key]);
+                const segments = evaluateDayShifts(timetable[wd.key]);
+                const dayHours = segments.reduce((sum, s) => sum + s.hours, 0);
                 return (
                   <td
                     key={wd.key}
-                    className="px-0.5 sm:px-1 py-2.5 text-center align-middle"
+                    className="px-0.5 sm:px-1 py-2 text-center align-middle"
                   >
-                    {shift ? (
+                    {segments.length > 0 ? (
                       <div className="space-y-0.5">
                         <div className="text-[11px] sm:text-xs font-semibold text-white tabular-nums whitespace-nowrap">
-                          {shift.hours} 小時
+                          {dayHours} 小時
                         </div>
-                        <div className="text-[9px] sm:text-[10px] text-white/45 tabular-nums leading-tight hidden sm:block">
-                          {shift.timeRange.replace(" - ", "-")}
+                        <div className="text-[9px] text-white/45 tabular-nums leading-tight hidden sm:block">
+                          {segments.length === 2
+                            ? "早+晚(兩列)"
+                            : segments[0].timeRange.replace(" - ", "-")}
                         </div>
                       </div>
                     ) : (
@@ -229,12 +228,12 @@ export function StepTimetable({
 
       {/* 填寫規則摘要 */}
       <div className="rounded-3xl border border-white/12 bg-white/[0.04] px-4 py-3 text-xs text-white/70 space-y-1">
-        <p className="font-semibold text-white/90">自動填表規則：</p>
-        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-0.5 text-[11px] list-disc list-inside text-white/60">
-          <li>整天未勾選：9:00 - 18:00（8h，含 12:00-13:00 用餐）</li>
-          <li>早上勾選：13:00 - 19:00（5h，含 17:00-18:00 用餐）</li>
-          <li>下午勾選：9:00 - 12:00（3h）</li>
-          <li>整天皆勾選：略過不填該日</li>
+        <p className="font-semibold text-white/90">自動填表規則（單日 ≤ 8h、每週 ≤ 40h）：</p>
+        <ul className="grid grid-cols-1 gap-y-0.5 text-[11px] list-disc list-inside text-white/60">
+          <li>全空／僅勾晚上：8:00 - 17:00（8h，註記 12:00 - 13:00 用餐）</li>
+          <li>僅勾早上：13:00 - 22:00（8h，註記 17:00 - 18:00 用餐）</li>
+          <li>僅勾下午：拆兩列 8:00 - 12:00（4h）＋ 18:00 - 22:00（4h，免註記）</li>
+          <li>勾選兩格：排剩餘單時段 4h（免註記）；全勾略過不填</li>
         </ul>
       </div>
     </section>
