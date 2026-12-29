@@ -302,7 +302,7 @@ select {
 /* Dedicated A4 Print / PDF Export Layout */
 @page {
   size: A4 portrait;
-  margin: 11mm 10mm;
+  margin: 10mm 9mm;
 }
 
 @media print {
@@ -313,10 +313,30 @@ select {
     margin: 0 !important;
     padding: 0 !important;
     color-scheme: light !important;
+    min-height: 0 !important;
+    height: auto !important;
   }
 
   .no-print {
     display: none !important;
+  }
+
+  .print-shell {
+    min-height: 0 !important;
+    display: block !important;
+    background: white !important;
+  }
+
+  .print-main {
+    display: block !important;
+    max-width: none !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-grid {
+    display: block !important;
   }
 
   .print-only-container {
@@ -326,6 +346,9 @@ select {
     padding: 0 !important;
     margin: 0 !important;
     background: white !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    position: static !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
@@ -334,6 +357,11 @@ select {
 
   .print-only-container::before {
     display: none !important;
+  }
+
+  .print-min-reset {
+    min-width: 0 !important;
+    width: 100% !important;
   }
 
   .worklog-sheet {
@@ -348,6 +376,11 @@ select {
   .worklog-table {
     border-color: #000 !important;
     width: 100% !important;
+  }
+
+  .worklog-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .worklog-table .title-cell,

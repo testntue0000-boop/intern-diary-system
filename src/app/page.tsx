@@ -32,18 +32,10 @@ import {
 } from "@/lib/worklog-calculator";
 
 const DEFAULT_PAGE_TITLE = "工作日誌產生系統｜國立臺北教育大學 資訊科學系";
-
-function getInitialYearMonth(): { year: number; month: number } {
-  const now = new Date();
-  return {
-    year: now.getFullYear(),
-    month: now.getMonth() + 1,
-  };
-}
+const FALLBACK_YEAR = 2026;
+const FALLBACK_MONTH = 12;
 
 export default function HomePage() {
-  const initial = useMemo(() => getInitialYearMonth(), []);
-
   const [step, setStep] = useState<WizardStep>(1);
   const [name, setName] = useState("");
   const [department, setDepartment] = useState("");
@@ -51,16 +43,28 @@ export default function HomePage() {
   const [nameError, setNameError] = useState<string | null>(null);
   const [targetHoursError, setTargetHoursError] = useState<string | null>(null);
 
-  const [year, setYear] = useState<number>(initial.year);
-  const [month, setMonth] = useState<number>(initial.month);
+  const [year, setYear] = useState<number>(FALLBACK_YEAR);
+  const [month, setMonth] = useState<number>(FALLBACK_MONTH);
   const [addedRedDays, setAddedRedDays] = useState<string[]>([]);
   const [removedRedDays, setRemovedRedDays] = useState<string[]>([]);
   const [firstWorkday, setFirstWorkday] = useState<number>(() =>
-    getFirstWorkdayOfMonth(initial.year, initial.month)
+    getFirstWorkdayOfMonth(FALLBACK_YEAR, FALLBACK_MONTH)
   );
   const [timetable, setTimetable] = useState<WeeklyTimetable>(() =>
     createEmptyTimetable()
   );
+
+  // 掛載後同步至使用者瀏覽器當地年月，避免 Vercel 靜態預渲染跨月時發生 Hydration 不一致
+  useEffect(() => {
+    const now = new Date();
+    const localYear = now.getFullYear();
+    const localMonth = now.getMonth() + 1;
+    if (localYear !== FALLBACK_YEAR || localMonth !== FALLBACK_MONTH) {
+      setYear(localYear);
+      setMonth(localMonth);
+      setFirstWorkday(getFirstWorkdayOfMonth(localYear, localMonth));
+    }
+  }, []);
 
   const [isExporting, setIsExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
@@ -318,7 +322,7 @@ export default function HomePage() {
   }
 
   return (
-    <div className="min-h-screen relative text-white selection:bg-white selection:text-black flex flex-col">
+    <div className="print-shell min-h-screen relative text-white selection:bg-white selection:text-black flex flex-col">
       {/* 深海午夜藍動畫漸層背景（低明度高易讀，列印時自動隱藏） */}
       <div
         aria-hidden="true"
@@ -402,8 +406,8 @@ export default function HomePage() {
       </header>
 
       {/* 主工作區 */}
-      <main className="relative z-10 flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-6 py-4 sm:py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,470px)_minmax(0,1fr)] gap-6 items-start">
+      <main className="print-main relative z-10 flex-1 max-w-[1380px] w-full mx-auto px-4 sm:px-6 py-4 sm:py-6">
+        <div className="print-grid grid grid-cols-1 lg:grid-cols-[minmax(0,470px)_minmax(0,1fr)] gap-6 items-start">
           {/* 左側：三步驟液態玻璃操作面板 */}
           <div className="no-print space-y-4">
             <StepIndicator
@@ -606,7 +610,7 @@ export default function HomePage() {
 
             {/* 即時 A4 表單預覽（外框採 Liquid Glass 裱框，內頁維持標準白紙黑字確保列印還原） */}
             <div className="liquid-glass-surface rounded-[28px] p-3 sm:p-4 overflow-x-auto print-only-container">
-              <div className="min-w-[660px] print:min-w-0">
+              <div className="print-min-reset min-w-[660px] print:min-w-0">
                 <WorklogPreview config={config} result={result} />
               </div>
             </div>

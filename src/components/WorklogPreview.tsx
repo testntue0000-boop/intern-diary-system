@@ -17,13 +17,13 @@ export function WorklogPreview({ config, result }: WorklogPreviewProps) {
     <div className="worklog-sheet rounded-2xl p-3 sm:p-5">
       <table className="worklog-table" aria-label="工作日誌表預覽">
         <colgroup>
-          <col style={{ width: "9.2%" }} />
+          <col style={{ width: "10.2%" }} />
           <col style={{ width: "6.2%" }} />
-          <col style={{ width: "13.0%" }} />
+          <col style={{ width: "13.2%" }} />
           <col style={{ width: "9.4%" }} />
           <col style={{ width: "9.2%" }} />
-          <col style={{ width: "14.8%" }} />
-          <col style={{ width: "38.2%" }} />
+          <col style={{ width: "14.6%" }} />
+          <col style={{ width: "37.2%" }} />
         </colgroup>
         <tbody>
           {/* Row 1: 標題 */}
@@ -35,7 +35,7 @@ export function WorklogPreview({ config, result }: WorklogPreviewProps) {
 
           {/* Row 2 */}
           <tr>
-            <td className="meta-cell text-left">□學校經費</td>
+            <td className="meta-cell text-left whitespace-nowrap">□學校經費</td>
             <td className="meta-cell" />
             <td colSpan={5} className="meta-cell text-left">
               單位名稱：資訊科學系
@@ -44,24 +44,28 @@ export function WorklogPreview({ config, result }: WorklogPreviewProps) {
 
           {/* Row 3 */}
           <tr>
-            <td colSpan={3} className="meta-cell text-left">
+            <td colSpan={3} className="meta-cell text-left whitespace-nowrap">
               □國家科學及技術委員會計畫
             </td>
-            <td colSpan={2} className="meta-cell text-left">
+            <td colSpan={2} className="meta-cell text-left whitespace-nowrap">
               □教育部計畫
             </td>
-            <td className="meta-cell text-left">□其他計畫：</td>
+            <td className="meta-cell text-left whitespace-nowrap">
+              □其他計畫：
+            </td>
             <td className="meta-cell text-left">計畫名稱：</td>
           </tr>
 
           {/* Row 4 */}
           <tr>
-            <td colSpan={2} className="meta-cell text-left">
+            <td colSpan={2} className="meta-cell text-left whitespace-nowrap">
               計畫代號：
             </td>
             <td className="meta-cell" />
-            <td className="meta-cell text-left">□大學部</td>
-            <td className="meta-cell text-center">□研究所</td>
+            <td className="meta-cell text-left whitespace-nowrap">□大學部</td>
+            <td className="meta-cell text-center whitespace-nowrap">
+              □研究所
+            </td>
             <td className="meta-cell" />
             <td className="meta-cell" />
           </tr>

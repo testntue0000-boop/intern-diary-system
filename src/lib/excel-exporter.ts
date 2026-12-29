@@ -58,6 +58,7 @@ export function buildWorklogWorkbook(
   workbook.creator = "國立臺北教育大學工讀生工作日誌產生系統";
   workbook.created = new Date();
 
+  const totalDataRows = result.totalDataRows;
   const sheetName = `${config.month}月工作日誌`;
   const sheet = workbook.addWorksheet(sheetName, {
     pageSetup: {
@@ -65,7 +66,8 @@ export function buildWorklogWorkbook(
       orientation: "portrait",
       fitToPage: true,
       fitToWidth: 1,
-      fitToHeight: 1,
+      // 26 列以內單頁完整容納；超過 26 列（如大量同日拆兩列）自動分頁維持清晰字級
+      fitToHeight: totalDataRows <= 26 ? 1 : 0,
       horizontalCentered: true,
       margins: {
         left: 0.4,
@@ -90,7 +92,6 @@ export function buildWorklogWorkbook(
     { key: "description", width: 44 },
   ];
 
-  const totalDataRows = result.totalDataRows;
   const firstDataRow = 8;
   const lastDataRow = firstDataRow + totalDataRows - 1;
   const notesRow = lastDataRow + 1;
